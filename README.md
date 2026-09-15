@@ -1,6 +1,6 @@
 # mcp-gateway
 
-Jira / Confluence / GitLab REST API를 한 프로세스에서 MCP로 노출하는 경량 게이트웨이.
+Jira / Confluence / GitLab / GitHub / Notion / PostgreSQL을 한 프로세스에서 MCP로 노출하는 경량 게이트웨이.
 SSE 모드로 localhost에 띄워두면, 여러 프로젝트에서 하나의 엔드포인트로 공유해 쓸 수 있다.
 
 
@@ -9,6 +9,7 @@ SSE 모드로 localhost에 띄워두면, 여러 프로젝트에서 하나의 엔
 - Python 3.10+
 - [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (FastMCP)
 - httpx (async HTTP)
+- asyncpg (PostgreSQL)
 - Click (CLI)
 
 ## 패키지 구조
@@ -18,18 +19,22 @@ src/mcp_gateway/
 │
 ├── __init__.py          → CLI 엔트리포인트 (Click)
 ├── __main__.py          → python -m mcp_gateway 지원
-├── server.py            → FastMCP 서버 + lifespan (3개 클라이언트 관리)
+├── server.py            → FastMCP 서버 + lifespan (6개 클라이언트 관리)
 │
 ├── jira/                → JiraConfig, JiraClient, 모델
 ├── confluence/          → ConfluenceConfig, ConfluenceClient, 모델
 ├── gitlab/              → GitLabConfig, GitLabClient, 모델
+├── github/              → GitHubConfig, GitHubClient, 모델
+├── notion/              → NotionConfig, NotionClient, 모델
 ├── postgres/            → PostgresConfig(다중 연결), PostgresClient, 모델(DDL/EXPLAIN 요약)
 │
 ├── tools/
-│   ├── jira.py          → Jira 도구
-│   ├── confluence.py    → Confluence 도구
+│   ├── jira.py          → Jira 도구 (10개)
+│   ├── confluence.py    → Confluence 도구 (7개)
 │   ├── gitlab.py        → GitLab 도구 (21개)
-│   └── postgres.py      → PostgreSQL 도구 (7개, 읽기 전용)
+│   ├── github.py        → GitHub 도구 (21개)
+│   ├── notion.py        → Notion 도구 (7개)
+│   └── postgres.py      → PostgreSQL 도구 (9개, 읽기 전용)
 │
 └── utils/
     └── adf.py           → Atlassian Document Format 파서
@@ -37,30 +42,62 @@ src/mcp_gateway/
 
 ## 제공 도구
 
-### Jira
+**총 75개.** 도구 이름에는 서비스 접두사가 붙는다 (`jira_`, `confluence_`, `gitlab_`, `github_`, `notion_`, `postgres_`).
+Claude Code에서는 `mcp__gateway__jira_get_issue` 처럼 보인다.
+
+### Jira (10개)
 
 | 도구 | 설명 |
 |---|---|
-| `get_issue` | 이슈 상세 조회 |
-| `get_comments` | 이슈 댓글 조회 |
-| `add_comment` / `update_comment` / `delete_comment` | 댓글 작성/수정/삭제 |
-| `create_issue` / `update_issue` | 이슈 생성/수정 |
-| `search_issues` | JQL 검색 |
-| `get_transitions` / `transition_issue` | 상태 전이 |
+| `jira_get_issue` | 이슈 상세 조회 |
+| `jira_get_comments` | 이슈 댓글 조회 |
+| `jira_add_comment` / `jira_update_comment` / `jira_delete_comment` | 댓글 작성/수정/삭제 |
+| `jira_create_issue` / `jira_update_issue` | 이슈 생성/수정 |
+| `jira_search_issues` | JQL 검색 |
+| `jira_get_transitions` / `jira_transition_issue` | 상태 전이 |
 
-### Confluence
+### Confluence (7개)
 
-페이지 조회/검색/생성/수정/삭제.
+| 도구 | 설명 |
+|---|---|
+| `confluence_get_page` | 페이지 조회 |
+| `confluence_search` | CQL 검색 |
+| `confluence_create_page` / `confluence_update_page` / `confluence_delete_page` | 페이지 생성/수정/삭제 |
+| `confluence_list_databases` / `confluence_get_database` | Confluence 데이터베이스 목록·조회 |
 
 ### GitLab (21개)
 
 | 분류 | 도구 |
 |---|---|
-| 프로젝트/레포 | `list_projects`, `get_project`, `get_file_contents`, `get_repository_tree`, `list_commits` |
-| 브랜치 | `list_branches`, `create_branch`, `get_branch_diffs` |
-| MR 기본 | `list_merge_requests`, `get_merge_request`, `create_merge_request`, `get_merge_request_diffs`, `approve_merge_request`, `merge_merge_request` |
-| MR 리뷰 (2단계) | `list_merge_request_changed_files` (파일 경로만) → `get_merge_request_file_diff` (지정 파일 diff 배치) |
-| MR 코멘트 | `create_note`, `mr_discussions`, `create_merge_request_thread`, `create_draft_note`, `bulk_publish_draft_notes` |
+| 프로젝트/레포 | `gitlab_list_projects`, `gitlab_get_project`, `gitlab_get_file_contents`, `gitlab_get_repository_tree`, `gitlab_list_commits` |
+| 브랜치 | `gitlab_list_branches`, `gitlab_create_branch`, `gitlab_get_branch_diffs` |
+| MR 기본 | `gitlab_list_merge_requests`, `gitlab_get_merge_request`, `gitlab_create_merge_request`, `gitlab_get_merge_request_diffs`, `gitlab_approve_merge_request`, `gitlab_merge_merge_request` |
+| MR 리뷰 (2단계) | `gitlab_list_merge_request_changed_files` (파일 경로만) → `gitlab_get_merge_request_file_diff` (지정 파일 diff 배치) |
+| MR 코멘트 | `gitlab_create_note`, `gitlab_mr_discussions`, `gitlab_create_merge_request_thread`, `gitlab_create_draft_note`, `gitlab_bulk_publish_draft_notes` |
+
+### GitHub (21개)
+
+| 분류 | 도구 |
+|---|---|
+| 레포/파일 | `github_list_repos`, `github_get_repo`, `github_get_file_contents`, `github_get_repository_tree`, `github_list_commits`, `github_create_or_update_file` |
+| 브랜치 | `github_list_branches`, `github_create_branch`, `github_get_branch_diffs` |
+| PR 기본 | `github_list_pull_requests`, `github_get_pull_request`, `github_create_pull_request`, `github_merge_pull_request` |
+| PR 리뷰 (2단계) | `github_list_pr_changed_files` (파일 경로만) → `github_get_pr_file_diff` (지정 파일 diff 배치) |
+| 리뷰/코멘트 | `github_list_reviews`, `github_create_review`, `github_list_review_comments`, `github_create_review_comment`, `github_create_comment`, `github_get_comments` |
+
+GitHub Enterprise를 쓸 때만 `GITHUB_BASE_URL`을 지정한다 (기본 `https://api.github.com`).
+`github_create_or_update_file`의 커밋 author는 `GITHUB_AUTHOR_NAME` / `GITHUB_AUTHOR_EMAIL`로 지정할 수 있다(선택).
+
+### Notion (7개)
+
+| 도구 | 설명 |
+|---|---|
+| `notion_search` | 페이지·DB 검색 |
+| `notion_get_page` / `notion_create_page` / `notion_update_page` | 페이지 조회/생성/수정 |
+| `notion_append_blocks` | 페이지에 블록 추가 |
+| `notion_get_database` / `notion_query_database` | 데이터베이스 조회·쿼리 |
+
+Internal Integration Token을 발급한 뒤, **사용할 페이지/DB에 그 integration을 Connections로 추가해야** 권한이 생긴다.
 
 ### PostgreSQL (9개, 읽기 전용)
 
@@ -99,8 +136,12 @@ DB 연결 정보는 `.env`가 아니라 **`postgres.databases.json`** 파일에�
 ## 사전 요구사항
 
 1. Python 3.10+
-2. `.env` 파일에 Atlassian + GitLab 인증 정보
+2. `.env` 파일에 Atlassian + GitLab + GitHub + Notion 인증 정보
 3. `pip install -e .`
+
+> ⚠️ **토큰이 하나라도 비면 서버가 아예 안 뜬다.** `server.py`의 lifespan이 기동 시 6개 설정을 모두
+> `from_env()`로 읽고, `JIRA_*` · `GITLAB_*` · `GITHUB_TOKEN` · `NOTION_TOKEN`이 없으면 `ValueError`를 던진다.
+> 안 쓰는 서비스라도 값을 채워 두어야 한다. (PostgreSQL만 예외 — 설정 파일이 없으면 빈 목록으로 동작한다.)
 
 ## 설치 및 실행
 
@@ -115,7 +156,7 @@ pip install -e .
 
 # 환경변수
 cp .env.example .env
-# .env에 JIRA_*, GITLAB_BASE_URL, GITLAB_TOKEN 채우기
+# .env에 JIRA_*, GITLAB_*, GITHUB_TOKEN, NOTION_TOKEN 채우기
 
 # SSE 서버 실행 (기본: http://0.0.0.0:8000)
 python -m mcp_gateway
@@ -140,39 +181,45 @@ source .venv/Scripts/activate
 mcp-gateway
 ```
 
-그 다음, **사용하고 싶은 다른 프로젝트 쪽**에 설정을 추가. 두 위치 중 택일.
+그 다음, **사용하고 싶은 다른 프로젝트 쪽**에 서버를 등록한다. 세 방법 중 택일.
+
+> ⚠️ **`settings.json`에 `mcpServers`를 직접 쓰면 안 된다.** 예전 버전에서는 됐지만, 현재 Claude Code의
+> settings 스키마는 이 키를 거부한다 — `Settings validation failed: Unrecognized field: mcpServers`.
+> 등록은 아래처럼 `claude mcp add` 또는 `.mcp.json`으로 한다.
 
 ### 옵션 A — 사용자 전역 (모든 프로젝트에서 쓰고 싶을 때, 추천)
 
-`C:\Users\<USER>\.claude\settings.json` (macOS/Linux: `~/.claude/settings.json`):
-
-```json
-{
-  "mcpServers": {
-    "gateway": {
-      "url": "http://localhost:8000/sse"
-    }
-  }
-}
+```bash
+claude mcp add --scope user --transport sse gateway http://localhost:8000/sse
 ```
 
-→ 이 PC의 Claude Code는 앞으로 모든 프로젝트에서 `mcp__gateway__*` 툴을 쓸 수 있다.
+→ `C:\Users\<USER>\.claude\.claude.json` (macOS/Linux: `~/.claude/.claude.json`)에 기록된다.
+이 PC의 Claude Code는 앞으로 모든 프로젝트에서 `mcp__gateway__*` 툴을 쓸 수 있다.
+
+확인·해제:
+
+```bash
+claude mcp list                        # 등록 목록 + 헬스체크 (gateway ... ✔ Connected)
+claude mcp remove gateway --scope user # 해제
+```
 
 ### 옵션 B — 프로젝트 한정
 
-해당 프로젝트 루트의 `.claude/settings.json`:
+해당 프로젝트 루트의 `.mcp.json` (`.claude/settings.json`이 아니다):
 
 ```json
 {
   "mcpServers": {
     "gateway": {
+      "type": "sse",
       "url": "http://localhost:8000/sse"
     }
   }
 }
 ```
 
-→ 그 프로젝트에서만 노출됨.
+→ 그 프로젝트에서만 노출됨. 팀원과 공유하려면 이 파일을 커밋한다.
+`claude mcp add --scope project ...`로 같은 파일을 만들 수도 있다.
 
 ### 옵션 C — 이 레포 자체 (stdio)
 
@@ -182,7 +229,7 @@ mcp-gateway
 {
   "mcpServers": {
     "gateway": {
-      "command": "C:/~/.venv/Scripts/mcp-gateway.exe",
+      "command": "C:/d-lab/repo/mcp-gateway/.venv/Scripts/mcp-gateway.exe",
       "args": ["--transport", "stdio"]
     }
   }
@@ -194,16 +241,24 @@ mcp-gateway
 ### 다른 PC에서 이 서버를 쓰려면
 
 - 서버 실행은 지금도 `--host 0.0.0.0`이라 외부에서 붙을 수 있음.
-- 클라이언트 PC의 `settings.json`에서 `localhost` 대신 **서버 PC의 IP**를 넣는다:
-  ```json
-  { "mcpServers": { "gateway": { "url": "http://192.168.x.x:8000/sse" } } }
+- 클라이언트 PC에서 `localhost` 대신 **서버 PC의 IP**를 넣는다:
+  ```bash
+  claude mcp add --scope user --transport sse gateway http://192.168.x.x:8000/sse
   ```
 - 서버 PC 방화벽에서 8000 포트 허용 필요.
-- 양쪽 모두 사내망(DNS/ Atlassian 접근)에 닿아야 함.
+- 양쪽 모두 사내망(DNS / Atlassian 접근)에 닿아야 함.
 
 ### 반영되려면 Claude Code를 재시작해야 한다
 
-설정 파일을 수정했다면 Claude Code를 완전히 종료 후 다시 실행해야 새 서버에 연결된다. 서버만 재기동하는 건 소용없음 (클라이언트 쪽에서 설정을 다시 읽어야 함).
+MCP 서버 연결은 **세션이 시작될 때만** 맺어진다. 새로 등록했다면 실행 중인 Claude Code를 완전히 종료하고
+다시 띄워야 도구가 보인다. 서버만 재기동하는 건 소용없음.
+
+```
+/exit            # 또는 Ctrl+D
+claude --continue   # 직전 대화를 이어서 재기동
+```
+
+`--continue`는 **CLI 실행 플래그**다. 프롬프트 창에 `--continue`라고 입력하는 건 아무 효과가 없다.
 
 ## 환경변수 레퍼런스
 
@@ -215,4 +270,9 @@ mcp-gateway
 | `CONFLUENCE_BASE_URL` / `_EMAIL` / `_API_TOKEN` | - | Confluence가 Jira와 다른 인스턴스일 때만 |
 | `GITLAB_BASE_URL` | ✅ | GitLab 루트 URL (예: `https://gitlab.사내.co.kr`). `/api/v4` 붙이지 말 것 |
 | `GITLAB_TOKEN` | ✅ | GitLab Personal Access Token (scope: `api`) |
-| `POSTGRES_CONFIG_FILE` | - | PostgreSQL 연결 정보 JSON 파일 경로 (기본: `postgres.databases.json`). 실제 host/user/password는 이 변수가 아니라 그 JSON 파일 안에 있음 — 아래 "PostgreSQL" 섹션 참고 |
+| `GITHUB_TOKEN` | ✅ | GitHub Personal Access Token (또는 Fine-grained token) |
+| `GITHUB_BASE_URL` | - | GitHub Enterprise API 루트 (기본: `https://api.github.com`) |
+| `GITHUB_AUTHOR_NAME` / `GITHUB_AUTHOR_EMAIL` | - | 파일 커밋 시 author 정보 |
+| `NOTION_TOKEN` | ✅ | Notion Internal Integration Token |
+| `NOTION_VERSION` | - | Notion API 버전 (기본: `2022-06-28`) |
+| `POSTGRES_CONFIG_FILE` | - | PostgreSQL 연결 정보 JSON 파일 경로 (기본: `postgres.databases.json`). 실제 host/user/password는 이 변수가 아니라 그 JSON 파일 안에 있음 — 위 "PostgreSQL" 섹션 참고 |

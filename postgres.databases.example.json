@@ -33,7 +33,6 @@
 
     "service_DB_name3_dev": { "cluster": "service_DB_name3", "database": "service_DB_name3_dev", "schema": "service_DB_name3" },
     "service_DB_name3_qa": { "cluster": "service_DB_name3", "database": "service_DB_name3_qa", "schema": "service_DB_name3" },
-    "service_DB_name3_stg": { "cluster": "service_DB_name3", "database": "service_DB_name3_stg", "schema": "service_DB_name3" },
-
+    "service_DB_name3_stg": { "cluster": "service_DB_name3", "database": "service_DB_name3_stg", "schema": "service_DB_name3" }
   }
 }
