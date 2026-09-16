@@ -1,6 +1,6 @@
 # mcp-gateway
 
-Jira / Confluence / GitLab / GitHub / Notion / PostgreSQL을 한 프로세스에서 MCP로 노출하는 경량 게이트웨이.
+Jira / Confluence / GitLab / GitHub / Notion / PostgreSQL / SQL Server를 한 프로세스에서 MCP로 노출하는 경량 게이트웨이.
 SSE 모드로 localhost에 띄워두면, 여러 프로젝트에서 하나의 엔드포인트로 공유해 쓸 수 있다.
 
 
@@ -10,6 +10,7 @@ SSE 모드로 localhost에 띄워두면, 여러 프로젝트에서 하나의 엔
 - [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (FastMCP)
 - httpx (async HTTP)
 - asyncpg (PostgreSQL)
+- pyodbc (SQL Server, OS에 ODBC Driver 17/18 for SQL Server 필요)
 - Click (CLI)
 
 ## 패키지 구조
@@ -27,6 +28,7 @@ src/mcp_gateway/
 ├── github/              → GitHubConfig, GitHubClient, 모델
 ├── notion/              → NotionConfig, NotionClient, 모델
 ├── postgres/            → PostgresConfig(다중 연결), PostgresClient, 모델(DDL/EXPLAIN 요약)
+├── mssql/               → MssqlConfig(다중 연결), MssqlClient, 모델(DDL/실행계획 XML 요약)
 │
 ├── tools/
 │   ├── jira.py          → Jira 도구 (10개)
@@ -34,7 +36,8 @@ src/mcp_gateway/
 │   ├── gitlab.py        → GitLab 도구 (21개)
 │   ├── github.py        → GitHub 도구 (21개)
 │   ├── notion.py        → Notion 도구 (7개)
-│   └── postgres.py      → PostgreSQL 도구 (9개, 읽기 전용)
+│   ├── postgres.py      → PostgreSQL 도구 (9개, 읽기 전용)
+│   └── mssql.py         → SQL Server 도구 (9개, 읽기 전용)
 │
 └── utils/
     └── adf.py           → Atlassian Document Format 파서
@@ -42,7 +45,7 @@ src/mcp_gateway/
 
 ## 제공 도구
 
-**총 75개.** 도구 이름에는 서비스 접두사가 붙는다 (`jira_`, `confluence_`, `gitlab_`, `github_`, `notion_`, `postgres_`).
+**총 84개.** 도구 이름에는 서비스 접두사가 붙는다 (`jira_`, `confluence_`, `gitlab_`, `github_`, `notion_`, `postgres_`, `mssql_`).
 Claude Code에서는 `mcp__gateway__jira_get_issue` 처럼 보인다.
 
 ### Jira (10개)
@@ -133,6 +136,47 @@ DB 연결 정보는 `.env`가 아니라 **`postgres.databases.json`** 파일에�
 | `postgres_execute_query` | 사용자가 입력한 SELECT 쿼리 직접 실행 (다중 문장·DDL/DML은 코드 레벨에서 거부) |
 | `postgres_explain_query` | EXPLAIN으로 실행 계획 분석 — 인덱스 사용 여부, Seq Scan 경고, 비용 확인 (`analyze=true`면 실제 실행해 실측치 포함) |
 
+### SQL Server (9개, 읽기 전용)
+
+PostgreSQL과 같은 형식의 **`mssql.databases.json`** 파일로 관리한다 (`mssql.databases.example.json` 복사 — git에는 안 올라감).
+`clusters` + `connections` 구조와 도구 사용법은 PostgreSQL과 동일하고, 기본 스키마만 `dbo`다:
+
+```json
+{
+  "clusters": {
+    "nonprod": { "host": "10.0.0.10", "port": 1433, "user": "readonly", "password": "..." }
+  },
+  "connections": {
+    "dev":  { "cluster": "nonprod", "database": "AptCareDev", "schema": "dbo" },
+    "prod": { "host": "10.0.0.20", "database": "AptCare", "user": "readonly", "password": "...",
+              "encrypt": true, "trust_server_certificate": true }
+  }
+}
+```
+
+- `user`를 비우면 Windows 통합 인증(`Trusted_Connection=yes`)으로 붙는다.
+- `driver`로 ODBC 드라이버명을 바꿀 수 있다 (기본: `ODBC Driver 17 for SQL Server`).
+- **반드시 읽기 전용 계정(db_datareader)을 쓸 것.** SQL Server에는 PostgreSQL의 읽기 전용 트랜잭션에
+  해당하는 게 없어서, 코드의 SQL 검증(SELECT/WITH만 허용, `INTO`·`EXEC`·`OPENROWSET` 차단)과
+  계정 권한이 유일한 방어선이다.
+- 파일이 없으면 SQL Server 도구는 빈 목록으로 동작하고 다른 서비스에는 영향 없다.
+  파일 위치는 `.env`의 `MSSQL_CONFIG_FILE`로 바꾼다.
+
+| 도구 | 설명 |
+|---|---|
+| `mssql_list_connections` | 설정된 연결(DB) 이름 목록 조회 |
+| `mssql_list_databases` | 연결과 같은 인스턴스에 있는 전체 데이터베이스 목록 조회 |
+| `mssql_list_schemas` | 연결된 DB 안의 스키마 목록 조회 (고정 DB 역할 스키마는 제외) |
+| `mssql_list_tables` | 테이블/뷰 목록 (스키마·이름 패턴 필터) |
+| `mssql_get_table_schema` | 테이블 컬럼/타입/제약조건/인덱스/코멘트 조회 (코멘트는 확장 속성 `MS_Description`) |
+| `mssql_search_schema` | 테이블명·컬럼명·코멘트 키워드로 도메인 스키마 검색 |
+| `mssql_get_schema_ddl` | 스키마 전체 테이블의 CREATE TABLE/INDEX DDL + 확장 속성 생성 |
+| `mssql_execute_query` | 사용자가 입력한 SELECT 쿼리 직접 실행 (다중 문장·DDL/DML·`SELECT INTO`는 거부) |
+| `mssql_explain_query` | 실행 계획 분석 — Seek 여부, Table Scan·Key Lookup 경고, 비용 확인 (`analyze=true`면 STATISTICS XML로 실제 실행) |
+
+> SQL Server는 3-part name(`DB.스키마.테이블`)으로 같은 인스턴스의 다른 DB를 바로 조회할 수 있어서,
+> 계정에 권한만 있으면 PostgreSQL처럼 DB마다 연결을 따로 등록하지 않아도 되는 경우가 많다.
+
 ## 사전 요구사항
 
 1. Python 3.10+
@@ -141,7 +185,7 @@ DB 연결 정보는 `.env`가 아니라 **`postgres.databases.json`** 파일에�
 
 > ⚠️ **토큰이 하나라도 비면 서버가 아예 안 뜬다.** `server.py`의 lifespan이 기동 시 6개 설정을 모두
 > `from_env()`로 읽고, `JIRA_*` · `GITLAB_*` · `GITHUB_TOKEN` · `NOTION_TOKEN`이 없으면 `ValueError`를 던진다.
-> 안 쓰는 서비스라도 값을 채워 두어야 한다. (PostgreSQL만 예외 — 설정 파일이 없으면 빈 목록으로 동작한다.)
+> 안 쓰는 서비스라도 값을 채워 두어야 한다. (PostgreSQL·SQL Server만 예외 — 설정 파일이 없으면 빈 목록으로 동작한다.)
 
 ## 설치 및 실행
 
@@ -276,3 +320,4 @@ claude --continue   # 직전 대화를 이어서 재기동
 | `NOTION_TOKEN` | ✅ | Notion Internal Integration Token |
 | `NOTION_VERSION` | - | Notion API 버전 (기본: `2022-06-28`) |
 | `POSTGRES_CONFIG_FILE` | - | PostgreSQL 연결 정보 JSON 파일 경로 (기본: `postgres.databases.json`). 실제 host/user/password는 이 변수가 아니라 그 JSON 파일 안에 있음 — 위 "PostgreSQL" 섹션 참고 |
+| `MSSQL_CONFIG_FILE` | - | SQL Server 연결 정보 JSON 파일 경로 (기본: `mssql.databases.json`) — 위 "SQL Server" 섹션 참고 |

@@ -1,0 +1,41 @@
+{
+  "clusters": {
+    "service_DB_name": {
+      "host": "localhost",
+      "port": 1433,
+      "user": "",
+      "password": "",
+      "driver": "ODBC Driver 17 for SQL Server",
+      "encrypt": false,
+      "trust_server_certificate": false
+    },
+    "service_DB_name2": {
+      "host": "localhost",
+      "port": 1433,
+      "user": "",
+      "password": "",
+      "driver": "ODBC Driver 17 for SQL Server",
+      "encrypt": false,
+      "trust_server_certificate": false
+    }
+  },
+  "connections": {
+    "service_DB_name_dev": { "cluster": "service_DB_name", "database": "service_DB_name_dev", "schema": "dbo" },
+    "service_DB_name_qa": { "cluster": "service_DB_name", "database": "service_DB_name_qa", "schema": "dbo" },
+    "service_DB_name_stg": { "cluster": "service_DB_name", "database": "service_DB_name_stg", "schema": "dbo" },
+
+    "service_DB_name2_dev": { "cluster": "service_DB_name2", "database": "service_DB_name2_dev", "schema": "dbo" },
+    "service_DB_name2_qa": { "cluster": "service_DB_name2", "database": "service_DB_name2_qa", "schema": "dbo" },
+
+    "service_DB_name_prod": {
+      "host": "10.0.0.20",
+      "port": 1433,
+      "database": "service_DB_name",
+      "user": "readonly_user",
+      "password": "",
+      "schema": "dbo",
+      "encrypt": true,
+      "trust_server_certificate": true
+    }
+  }
+}
