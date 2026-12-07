@@ -41,7 +41,15 @@ def main(transport: str, host: str, port: int) -> None:
     from .server import create_mcp
 
     mcp = create_mcp(host=host, port=port)
-    mcp.run(transport=transport.lower())
+    transport = transport.lower()
+    if transport == "sse" and sys.platform == "win32":
+        # Windows 기본 ProactorEventLoop는 클라이언트가 accept 도중 끊으면(WinError 64)
+        # 리스닝 소켓 자체를 닫아버려 이후 접속이 전부 실패한다. SelectorEventLoop로 회피.
+        import asyncio
+
+        asyncio.run(mcp.run_sse_async(), loop_factory=asyncio.SelectorEventLoop)
+    else:
+        mcp.run(transport=transport)
 
 
 if __name__ == "__main__":

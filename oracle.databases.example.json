@@ -1,0 +1,14 @@
+{
+  "connections": {
+    "service_dev": {
+      "host": "localhost",
+      "port": 1521,
+      "sid": "ORCL",
+      "user": "",
+      "password": "",
+      "schema": "",
+      "thick_mode": false,
+      "lib_dir": ""
+    }
+  }
+}
